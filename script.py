@@ -54,15 +54,21 @@ def run_server():
 
             print("Enviando para a OpenAI...")
             prompt = (
-                "Analise o texto abaixo extraído de uma tela e forneça uma resposta direta, "
-                "resumida ou explicativa. ATENÇÃO: Sua resposta inteira DEVE conter no máximo 200 caracteres:\n\n"
+                "Analise a questão abaixo extraída de uma tela e forneça uma resposta. "
+                "A questão pode ser: "
+                "múltipla escolha com várias respostas; "
+                "ou múltipla escolha com uma única resposta; "
+                "ou completar com uma palavra; "
+                "ou até discursiva para escrever um parágrafo. "
+                "ATENÇÃO: Sua resposta inteira DEVE conter no máximo 200 caracteres. "
+                "Segue a questão:\n\n"
                 f"{texto_extraido}"
             )
             
             response = client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[
-                    {"role": "system", "content": "Você é um assistente conciso que responde estritamente em menos de 200 caracteres."},
+                    #{"role": "system", "content": "Você é um assistente conciso que responde estritamente em menos de 200 caracteres."},
                     {"role": "user", "content": prompt}
                 ],
                 max_tokens=100
