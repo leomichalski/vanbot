@@ -56,27 +56,27 @@ def run_server():
             prompt = (
                 "Analise a questão abaixo extraída de uma tela e forneça uma resposta. "
                 "A questão pode ser: "
-                "múltipla escolha com várias respostas; "
-                "ou múltipla escolha com uma única resposta; "
-                "ou completar com uma palavra; "
+                "múltipla escolha com várias respostas (escrever primeiros 30 caracteres de cada alternativa correta em bullet points, e mais nada); "
+                "ou múltipla escolha com uma única resposta (escrever primeiros 50 caracteres da alternativa correta); "
+                "ou completar com uma palavra (escrever 2~5 sinônimos); "
                 "ou até discursiva para escrever um parágrafo. "
-                "ATENÇÃO: Sua resposta inteira DEVE conter no máximo 200 caracteres. "
+                "ATENÇÃO: Sua resposta inteira DEVE conter no máximo 250 caracteres. "
                 "Segue a questão:\n\n"
                 f"{texto_extraido}"
             )
             
             response = client.chat.completions.create(
-                model="gpt-4o-mini",
+                model="gpt-5.6-luna",
                 messages=[
-                    #{"role": "system", "content": "Você é um assistente conciso que responde estritamente em menos de 200 caracteres."},
+                    #{"role": "system", "content": "Você é um assistente conciso que responde estritamente em menos de 250 caracteres."},
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=100
+                # max_tokens=200
             )
             
             resposta_openai = response.choices[0].message.content.strip()
-            if len(resposta_openai) > 200:
-                resposta_openai = resposta_openai[:197] + "..."
+            if len(resposta_openai) > 250:
+                resposta_openai = resposta_openai[:247] + "..."
                 
             print("Resposta recebida. Exibindo overlay...")
             exibir_overlay_discreto(resposta_openai)
