@@ -1,7 +1,7 @@
 # script.py
 import os
-import sys
 import socket
+import argparse
 import easyocr
 import numpy as np
 from openai import OpenAI
@@ -110,8 +110,22 @@ def run_server():
                 os.remove(SOCKET_PATH)
 
 if __name__ == "__main__":
-    # Se passarmos o argumento "--trigger", ele roda rápido só para avisar o servidor
-    if len(sys.argv) > 1 and sys.argv[1] == "--trigger":
+    # Configuração do Argparse
+    parser = argparse.ArgumentParser(
+        description="Assistente de IA com OCR em segundo plano."
+    )
+    
+    parser.add_argument(
+        "--trigger", 
+        action="store_true", 
+        help="Executa o cliente para enviar o sinal de captura para o servidor."
+    )
+    
+    # Faz o parsing dos argumentos
+    args = parser.parse_args()
+
+    # Lógica de decisão
+    if args.trigger:
         run_client()
     else:
         # Sem argumentos, ele roda o servidor pesado
