@@ -5,6 +5,7 @@ import argparse
 import easyocr
 import numpy as np
 from openai import OpenAI
+import google.generativeai as genai
 from captura import tirar_screenshot_com_corte
 from overlay import exibir_overlay_discreto
 
@@ -23,14 +24,29 @@ def run_client():
     except Exception as e:
         print(f"Erro de comunicação: {e}")
 
-def run_server():
+def run_server(provider="openai"):
     """Função principal que carrega o modelo pesado e aguarda chamadas."""
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        print("Erro: A variável de ambiente OPENAI_API_KEY não está definida.")
-        return
+    client_openai = None
+    model_gemini = None
 
-    client = OpenAI(api_key=api_key)
+    # Configuração da IA baseada na escolha do usuário
+    if provider == "openai":
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            print("Erro: A variável de ambiente OPENAI_API_KEY não está definida.")
+            return
+        client_openai = OpenAI(api_key=api_key)
+        print("[INFO] Usando provedor: OpenAI")
+        
+    elif provider == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            print("Erro: A variável de ambiente GEMINI_API_KEY não está definida.")
+            return
+        genai.configure(api_key=api_key)
+        # Utilizando o modelo flash por ser mais rápido e ideal para esse tipo de tarefa
+        model_gemini = genai.GenerativeModel('gemini-1.5-flash')
+        print("[INFO] Usando provedor: Google Gemini")
 
     print("Carregando modelo EasyOCR na memória (aguarde)...")
     reader = easyocr.Reader(['pt', 'en'], gpu=True)
@@ -52,7 +68,7 @@ def run_server():
                 
             print(f"Texto extraído ({len(texto_extraido)} chars): {texto_extraido[:60]}...")
 
-            print("Enviando para a OpenAI...")
+            print(f"Enviando para a API da {provider.capitalize()}...")
             prompt = (
                 "Analise a questão abaixo extraída de uma tela e forneça uma resposta. "
                 "A questão pode ser: "
@@ -65,21 +81,26 @@ def run_server():
                 f"{texto_extraido}"
             )
             
-            response = client.chat.completions.create(
-                model="gpt-5.6-luna",
-                messages=[
-                    #{"role": "system", "content": "Você é um assistente conciso que responde estritamente em menos de 250 caracteres."},
-                    {"role": "user", "content": prompt}
-                ],
-                # max_tokens=200
-            )
+            # Chamada da API ramificada pelo provedor escolhido
+            if provider == "openai":
+                response = client_openai.chat.completions.create(
+                    model="gpt-5.6-luna",
+                    messages=[
+                        {"role": "user", "content": prompt}
+                    ]
+                )
+                resposta_ia = response.choices[0].message.content.strip()
+                
+            elif provider == "gemini":
+                response = model_gemini.generate_content(prompt)
+                resposta_ia = response.text.strip()
             
-            resposta_openai = response.choices[0].message.content.strip()
-            if len(resposta_openai) > 250:
-                resposta_openai = resposta_openai[:247] + "..."
+            # Garantir limite de caracteres no overlay
+            if len(resposta_ia) > 250:
+                resposta_ia = resposta_ia[:247] + "..."
                 
             print("Resposta recebida. Exibindo overlay...")
-            exibir_overlay_discreto(resposta_openai)
+            exibir_overlay_discreto(resposta_ia)
             print("\nAguardando próximo sinal...")
 
         except Exception as e:
@@ -92,7 +113,7 @@ def run_server():
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(SOCKET_PATH)
         server.listen(1)
-        print(f"\n[PRONTO] O assistente está rodando em segundo plano no Wayland.")
+        print(f"\n[PRONTO] O assistente está rodando em segundo plano.")
         print("Aguardando o sistema operacional enviar o sinal de captura.")
         print("Para sair, pressione Ctrl+C no terminal.")
 
@@ -121,6 +142,13 @@ if __name__ == "__main__":
         help="Executa o cliente para enviar o sinal de captura para o servidor."
     )
     
+    parser.add_argument(
+        "--provider",
+        choices=["openai", "gemini"],
+        default="openai",
+        help="Escolha o provedor de IA (openai ou gemini). O padrão é openai."
+    )
+    
     # Faz o parsing dos argumentos
     args = parser.parse_args()
 
@@ -128,5 +156,5 @@ if __name__ == "__main__":
     if args.trigger:
         run_client()
     else:
-        # Sem argumentos, ele roda o servidor pesado
-        run_server()
+        # Repassa o provider escolhido para o servidor
+        run_server(provider=args.provider)
