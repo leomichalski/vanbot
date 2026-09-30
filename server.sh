@@ -21,4 +21,5 @@ echo "
 ⠀⠀⠀⠘⣿⣿⣿⠛⠛⠉⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀
 "
 
-python3 /home/jet/Desktop/disciplinas/sbd2/bot/script.py
+#python3 /home/jet/Desktop/disciplinas/sbd2/bot/script.py
+python3 /home/jet/Desktop/disciplinas/sbd2/bot/script.py --provider gemini

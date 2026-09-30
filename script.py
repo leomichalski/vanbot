@@ -162,7 +162,7 @@ if __name__ == "__main__":
     
     parser.add_argument("--trigger", action="store_true", help="Executa o cliente para enviar o sinal.")
     parser.add_argument("--provider", choices=["openai", "gemini"], default="openai", help="Provedor (padrão: openai)")
-    parser.add_argument("--kb", type=str, default=None, help="Caminho para um arquivo txt base de conhecimento.")
+    parser.add_argument("--kb", type=str, default="knowledge_base.txt", help="Caminho para um arquivo txt base de conhecimento.")
     
     args = parser.parse_args()
 
