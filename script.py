@@ -24,12 +24,40 @@ def run_client():
     except Exception as e:
         print(f"Erro de comunicação: {e}")
 
-def run_server(provider="openai"):
+def run_server(provider="openai", kb_path=None):
     """Função principal que carrega o modelo pesado e aguarda chamadas."""
     client_openai = None
     model_gemini = None
 
-    # Configuração da IA baseada na escolha do usuário
+    # 1. Constrói o System Prompt (Lido e processado APENAS UMA VEZ)
+    system_prompt = (
+        "Você é um assistente especializado em analisar questões extraídas de uma tela via OCR.\n\n"
+        "REGRAS DE FORMATAÇÃO DA RESPOSTA:\n"
+        "- Questão de múltipla escolha com várias respostas: escrever apenas os primeiros 30 caracteres de cada alternativa correta em bullet points;\n"
+        "- Questão de múltipla escolha com uma única resposta: escrever apenas os primeiros 50 caracteres da alternativa correta;\n"
+        "- Questão de completar com palavra: escrever de 2 a 5 sinônimos;\n"
+        "- Questão discursiva: escrever um parágrafo conciso.\n"
+        "ATENÇÃO: Sua resposta inteira DEVE conter estritamente no máximo 250 caracteres."
+    )
+
+    if kb_path and os.path.exists(kb_path):
+        try:
+            with open(kb_path, "r", encoding="utf-8") as f:
+                conteudo_kb = f.read().strip()
+                if conteudo_kb:
+                    system_prompt += (
+                        "\n\n--- BASE DE CONHECIMENTO ---\n"
+                        "Utilize as informações abaixo como sua base de conhecimento para achar a resposta correta:\n"
+                        f"{conteudo_kb}\n"
+                        "----------------------------"
+                    )
+                    print(f"[INFO] Base de conhecimento carregada na memória ({len(conteudo_kb)} chars).")
+        except Exception as e:
+            print(f"[Aviso] Não foi possível ler a base de conhecimento: {e}")
+    elif kb_path:
+        print(f"[Aviso] O arquivo '{kb_path}' não foi encontrado.")
+
+    # 2. Configuração da IA baseada na escolha do usuário
     if provider == "openai":
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
@@ -44,8 +72,11 @@ def run_server(provider="openai"):
             print("Erro: A variável de ambiente GEMINI_API_KEY não está definida.")
             return
         genai.configure(api_key=api_key)
-        # Utilizando o modelo flash por ser mais rápido e ideal para esse tipo de tarefa
-        model_gemini = genai.GenerativeModel('gemini-1.5-flash')
+        # O Gemini suporta injeção de instruções de sistema diretamente no modelo
+        model_gemini = genai.GenerativeModel(
+            'gemini-3.8-flash',
+            system_instruction=system_prompt
+        )
         print("[INFO] Usando provedor: Google Gemini")
 
     print("Carregando modelo EasyOCR na memória (aguarde)...")
@@ -69,16 +100,10 @@ def run_server(provider="openai"):
             print(f"Texto extraído ({len(texto_extraido)} chars): {texto_extraido[:60]}...")
 
             print(f"Enviando para a API da {provider.capitalize()}...")
-            prompt = (
-                "Analise a questão abaixo extraída de uma tela e forneça uma resposta. "
-                "A questão pode ser: "
-                "múltipla escolha com várias respostas (escrever primeiros 30 caracteres de cada alternativa correta em bullet points, e mais nada); "
-                "ou múltipla escolha com uma única resposta (escrever primeiros 50 caracteres da alternativa correta); "
-                "ou completar com uma palavra (escrever 2~5 sinônimos); "
-                "ou até discursiva para escrever um parágrafo. "
-                "ATENÇÃO: Sua resposta inteira DEVE conter no máximo 250 caracteres. "
-                "Segue a questão:\n\n"
-                f"{texto_extraido}"
+            
+            # O Prompt do usuário agora é limpo e envia APENAS o OCR
+            prompt_usuario = (
+                f"Analise e responda a seguinte questão extraída da tela:\n\n{texto_extraido}"
             )
             
             # Chamada da API ramificada pelo provedor escolhido
@@ -86,13 +111,15 @@ def run_server(provider="openai"):
                 response = client_openai.chat.completions.create(
                     model="gpt-5.6-luna",
                     messages=[
-                        {"role": "user", "content": prompt}
+                        {"role": "system", "content": system_prompt}, # KB fixada aqui
+                        {"role": "user", "content": prompt_usuario}   # OCR entra aqui
                     ]
                 )
                 resposta_ia = response.choices[0].message.content.strip()
                 
             elif provider == "gemini":
-                response = model_gemini.generate_content(prompt)
+                # O system_prompt já foi configurado na criação de model_gemini
+                response = model_gemini.generate_content(prompt_usuario)
                 resposta_ia = response.text.strip()
             
             # Garantir limite de caracteres no overlay
@@ -131,30 +158,15 @@ def run_server(provider="openai"):
                 os.remove(SOCKET_PATH)
 
 if __name__ == "__main__":
-    # Configuração do Argparse
-    parser = argparse.ArgumentParser(
-        description="Assistente de IA com OCR em segundo plano."
-    )
+    parser = argparse.ArgumentParser(description="Assistente de IA com OCR e Base de Conhecimento.")
     
-    parser.add_argument(
-        "--trigger", 
-        action="store_true", 
-        help="Executa o cliente para enviar o sinal de captura para o servidor."
-    )
+    parser.add_argument("--trigger", action="store_true", help="Executa o cliente para enviar o sinal.")
+    parser.add_argument("--provider", choices=["openai", "gemini"], default="openai", help="Provedor (padrão: openai)")
+    parser.add_argument("--kb", type=str, default=None, help="Caminho para um arquivo txt base de conhecimento.")
     
-    parser.add_argument(
-        "--provider",
-        choices=["openai", "gemini"],
-        default="openai",
-        help="Escolha o provedor de IA (openai ou gemini). O padrão é openai."
-    )
-    
-    # Faz o parsing dos argumentos
     args = parser.parse_args()
 
-    # Lógica de decisão
     if args.trigger:
         run_client()
     else:
-        # Repassa o provider escolhido para o servidor
-        run_server(provider=args.provider)
+        run_server(provider=args.provider, kb_path=args.kb)
