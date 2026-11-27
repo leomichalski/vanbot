@@ -1,6 +1,9 @@
 import tkinter as tk
 
-cor_sae = '#4f5875'
+cor_sae = '#6f7a9e'
+#cor_sae = '#2596be'
+#cor_sae = '#4f5875'
+
 
 def exibir_overlay_discreto(texto):
     """Cria uma janela quase invisível. O texto só aparece ao ser selecionado e possui botão X."""
