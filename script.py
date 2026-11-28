@@ -3,7 +3,6 @@ import os
 import io
 import socket
 import argparse
-import easyocr
 import numpy as np
 from PIL import Image
 from openai import OpenAI
@@ -26,7 +25,7 @@ def run_client():
     except Exception as e:
         print(f"Erro de comunicação: {e}")
 
-def run_server(provider="openai", kb_path=None):
+def run_server(provider="openai", kb_path=None, use_vision=False):
     """Função principal que carrega o modelo pesado e aguarda chamadas."""
     client_openai = None
     model_gemini = None
@@ -81,62 +80,89 @@ def run_server(provider="openai", kb_path=None):
         )
         print("[INFO] Usando provedor: Google Gemini")
 
-    print("Carregando modelo EasyOCR na memória (aguarde)...")
-    reader = easyocr.Reader(['pt', 'en'], gpu=True)
-    print("Modelo EasyOCR carregado com sucesso!")
+
+    reader = None
+    if not use_vision:
+        print("Carregando modelo EasyOCR na memória (aguarde)...")
+        import easyocr
+        reader = easyocr.Reader(['pt', 'en'], gpu=True)
+        print("Modelo EasyOCR carregado com sucesso!")
+    else:
+        print("Modo Vision ativado (Ignorando EasyOCR). As imagens serão enviadas diretamente para a IA.")
+
 
     def acao_capturar():
         print("\n--- Sinal recebido! Processando tela... ---")
         try:
             img = tirar_screenshot_com_corte_api()
-            # img = io.BytesIO(img)
-            # img = Image.open(img)
-            img = np.array(img)
+            
+            if not use_vision:
+                img_np = np.array(img)
 
-            print("Extraindo texto...")
-            resultados = reader.readtext(img, detail=0)
-            texto_extraido = "\n".join(resultados)
-            
-            if not texto_extraido.strip():
-                print("Nenhum texto encontrado na imagem capturada.")
-                return
-                
-            print(f"Texto extraído ({len(texto_extraido)} chars): {texto_extraido[:60]}...")
+                print("Extraindo texto com EasyOCR...")
+                resultados = reader.readtext(img_np, detail=0)
+                texto_extraido = "\n".join(resultados)
 
-            print(f"Enviando para a API da {provider.capitalize()}...")
-            
-            # O Prompt do usuário agora é limpo e envia APENAS o OCR
-            prompt_usuario = (
-                f"Analise e responda a seguinte questão extraída da tela:\n\n{texto_extraido}"
-            )
-            
-            # Chamada da API ramificada pelo provedor escolhido
-            if provider == "openai":
-                response = client_openai.chat.completions.create(
-                    model="gpt-5.6-luna",
-                    messages=[
-                        {"role": "system", "content": system_prompt}, # KB fixada aqui
-                        {"role": "user", "content": prompt_usuario}   # OCR entra aqui
-                    ]
+                if not texto_extraido.strip():
+                    print("Nenhum texto encontrado na imagem capturada.")
+                    return
+
+                print(f"Texto extraído ({len(texto_extraido)} chars): {texto_extraido[:60]}...")
+                print(f"Enviando para a API da {provider.capitalize()}...")
+
+                prompt_usuario = (
+                    f"Analise e responda a seguinte questão extraída da tela:\n\n{texto_extraido}"
                 )
-                resposta_ia = response.choices[0].message.content.strip()
+
+                if provider == "openai":
+                    response = client_openai.chat.completions.create(
+                        model="gpt-5.6-luna",
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": prompt_usuario}
+                        ]
+                    )
+                    resposta_ia = response.choices[0].message.content.strip()
+
+                elif provider == "gemini":
+                    response = model_gemini.generate_content(prompt_usuario)
+                    resposta_ia = response.text.strip()
+                    
+            else:
+                import base64
+                print("Enviando Imagem diretamente para a API (Vision)...")
+                prompt_usuario_vision = "Analise e responda a questão presente nesta imagem."
                 
-            elif provider == "gemini":
-                # O system_prompt já foi configurado na criação de model_gemini
-                response = model_gemini.generate_content(prompt_usuario)
-                resposta_ia = response.text.strip()
-            
-            # Garantir limite de caracteres no overlay
+                if provider == "openai":
+                    buffered = io.BytesIO()
+                    img.save(buffered, format="PNG")
+                    img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
+                    
+                    response = client_openai.chat.completions.create(
+                        model="gpt-4o-mini",
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": [
+                                {"type": "text", "text": prompt_usuario_vision},
+                                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{img_str}"}}
+                            ]}
+                        ]
+                    )
+                    resposta_ia = response.choices[0].message.content.strip()
+                    
+                elif provider == "gemini":
+                    response = model_gemini.generate_content([prompt_usuario_vision, img])
+                    resposta_ia = response.text.strip()
+
             if len(resposta_ia) > 250:
                 resposta_ia = resposta_ia[:247] + "..."
-                
+
             print("Resposta recebida. Exibindo overlay...")
             exibir_overlay_discreto(resposta_ia)
             print("\nAguardando próximo sinal...")
 
         except Exception as e:
             print(f"Ocorreu um erro durante a execução: {e}")
-
     # Prepara o Socket para ouvir solicitações
     if os.path.exists(SOCKET_PATH):
         os.remove(SOCKET_PATH)
@@ -166,6 +192,7 @@ if __name__ == "__main__":
     
     parser.add_argument("--trigger", action="store_true", help="Executa o cliente para enviar o sinal.")
     parser.add_argument("--provider", choices=["openai", "gemini"], default="openai", help="Provedor (padrão: openai)")
+    parser.add_argument("--vision", action="store_true", help="Usa a API de visão dos LLMs e não usa OCR.")
     parser.add_argument("--kb", type=str, default="knowledge_base.txt", help="Caminho para um arquivo txt base de conhecimento.")
     
     args = parser.parse_args()
@@ -173,4 +200,4 @@ if __name__ == "__main__":
     if args.trigger:
         run_client()
     else:
-        run_server(provider=args.provider, kb_path=args.kb)
+        run_server(provider=args.provider, kb_path=args.kb, use_vision=args.vision)
