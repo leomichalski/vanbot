@@ -1,12 +1,14 @@
 # script.py
 import os
+import io
 import socket
 import argparse
 import easyocr
 import numpy as np
+from PIL import Image
 from openai import OpenAI
 import google.generativeai as genai
-from captura import tirar_screenshot_com_corte
+from captura_client import tirar_screenshot_com_corte_api
 from overlay import exibir_overlay_discreto
 
 # Caminho do arquivo de comunicação (Socket UNIX)
@@ -86,11 +88,13 @@ def run_server(provider="openai", kb_path=None):
     def acao_capturar():
         print("\n--- Sinal recebido! Processando tela... ---")
         try:
-            img_cortada = tirar_screenshot_com_corte()
-            img_array = np.array(img_cortada)
+            img = tirar_screenshot_com_corte_api()
+            # img = io.BytesIO(img)
+            # img = Image.open(img)
+            img = np.array(img)
 
             print("Extraindo texto...")
-            resultados = reader.readtext(img_array, detail=0)
+            resultados = reader.readtext(img, detail=0)
             texto_extraido = "\n".join(resultados)
             
             if not texto_extraido.strip():
