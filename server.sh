@@ -37,7 +37,7 @@ docker run -it --rm --net=host --ipc=host \
   -e DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS \
   -e HOME=/app \
   --env-file /home/jet/Desktop/disciplinas/sbd2/bot/.env \
-  assistente-bot \
+  aaaa-aaaaa \
   python3 script.py --provider gemini
   #python3 script.py --provider gemini --kb ""
   #python3 script.py --provider gemini --vision

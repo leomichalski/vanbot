@@ -1,5 +1,13 @@
 # Assistente Bot
 
+### Quickstart
+
+TL;DR
+```
+sh quickstart.sh
+# configure shortcuts (but how?)
+```
+
 ### Como usar isso na prática no Ubuntu com Wayland (via Docker)
 
 **Passo 1**: Cadastre suas chaves de API
@@ -23,7 +31,7 @@ export GEMINI_API_KEY=sua_chave_aqui
 Com o `Dockerfile` incluído no projeto, construa a imagem do assistente rodando na raiz do projeto:
 
 ```bash
-docker build -t assistente-bot .
+docker build -t aaaa-aaaaa .
 ```
 
 **Passo 3**: Inicie o servidor no terminal

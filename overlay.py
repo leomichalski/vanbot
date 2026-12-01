@@ -103,12 +103,13 @@ def exibir_overlay_discreto(texto):
 
 
 def exibir_caixa_copiar(texto, on_copy=None):
-    """Cria uma caixa branca pequena com um único botão de copiar quase do tamanho da caixa.
+    """Cria uma caixa branca pequena sem bordas/linhas/sombra com um único botão de copiar.
     Ao clicar, copia o texto completo e fecha a janela, liberando o mainloop."""
     root = tk.Tk()
     root.overrideredirect(True)
     root.attributes("-topmost", True)
-    root.configure(bg="#ffffff")
+    root.attributes("-alpha", 0.2)
+    root.configure(bg="#ffffff", bd=0, highlightthickness=0)
 
     largura = 200
     altura = 80
@@ -132,7 +133,8 @@ def exibir_caixa_copiar(texto, on_copy=None):
         finally:
             root.destroy()
 
-    texto_preview = texto if len(texto) <= 80 else texto[:77] + "..."
+    texto_preview = "."
+    # texto_preview = texto if len(texto) <= 80 else texto[:77] + "..."
 
     btn_copiar = tk.Button(
         root,
@@ -140,16 +142,19 @@ def exibir_caixa_copiar(texto, on_copy=None):
         command=copiar_e_fechar,
         bg="#ffffff",
         fg="#111111",
-        activebackground="#eeeeee",
-        activeforeground="#000000",
+        activebackground="#ffffff",
+        activeforeground="#ffffff",
         font=("Ubuntu", 9),
-        wraplength=largura - 16,
-        relief="solid",
-        bd=1,
+        wraplength=largura - 12,
+        relief="flat",
+        overrelief="flat",
+        bd=0,
         highlightthickness=0,
+        highlightbackground="#ffffff",
+        highlightcolor="#ffffff",
         cursor="hand2"
     )
-    btn_copiar.pack(expand=True, fill="both", padx=3, pady=3)
+    btn_copiar.pack(expand=True, fill="both", padx=2, pady=2)
 
     # Botão direito fecha sem copiar
     btn_copiar.bind("<Button-3>", lambda e: root.destroy())
