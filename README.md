@@ -50,3 +50,23 @@ Vá nas Configurações de Teclado (Keyboard Shortcuts) do seu sistema (GNOME Se
 Toda vez que você pressionar o atalho global, o sistema executará o script `trigger.sh` que roda o container Docker do gatilho. Ele conecta no socket compartilhado `/tmp/assistente_ia.sock`, envia a mensagem "CAPTURA" para o servidor principal e se encerra em instantes. 
 
 O servidor, que está rodando em outro container e já carregou o modelo em memória, recebe o comando, tira o print usando o dbus/Wayland no host, processa e exibe a resposta num overlay discreto no canto da tela!
+
+### Criptografar / Descriptografar o `.env`
+
+Caso queira armazenar ou compartilhar o arquivo `.env` de forma protegida por senha (sem dependências externas, usando apenas a biblioteca padrão do Python), utilize o script `env_crypto.py`:
+
+```bash
+# Criptografar .env -> .env.enc
+python3 env_crypto.py encrypt
+
+# Descriptografar .env.enc -> .env
+python3 env_crypto.py decrypt
+```
+
+A senha será solicitada de forma oculta no terminal. Você também pode informar caminhos personalizados ou sobrescrever o arquivo de saída sem confirmação:
+
+```bash
+python3 env_crypto.py encrypt -i .env -o .env.enc -f
+python3 env_crypto.py decrypt -i .env.enc -o .env -f
+```
+
