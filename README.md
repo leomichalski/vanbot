@@ -45,6 +45,16 @@ Vá nas Configurações de Teclado (Keyboard Shortcuts) do seu sistema (GNOME Se
 *(Atenção: certifique-se de usar o caminho absoluto da pasta do seu projeto!)*
 **Atalho**: Pressione `Ctrl + Alt + A` (ou o atalho que preferir)
 
+**Segundo Atalho (Clipboard -> IA -> Caixa de Copiar):**
+
+Adicione um segundo Atalho Personalizado (Custom Shortcut):
+
+**Nome**: Assistente IA (Clipboard)
+**Comando**: `/home/jet/Desktop/disciplinas/sbd2/bot/trigger_clipboard.sh`
+**Atalho**: Escolha o atalho desejado (ex: `Ctrl + Alt + C`)
+
+Quando acionado, ele lê o conteúdo atual da área de transferência (clipboard), envia para o provedor configurado (`gemini` ou `openai`) e exibe a resposta em uma pequena caixa branca com um único botão de copiar. Ao clicar no botão, a resposta completa é copiada para o clipboard e a caixa é fechada imediatamente.
+
 ### O que vai acontecer agora?
 
 Toda vez que você pressionar o atalho global, o sistema executará o script `trigger.sh` que roda o container Docker do gatilho. Ele conecta no socket compartilhado `/tmp/assistente_ia.sock`, envia a mensagem "CAPTURA" para o servidor principal e se encerra em instantes. 

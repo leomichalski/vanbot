@@ -7,19 +7,23 @@ import numpy as np
 from PIL import Image
 from openai import OpenAI
 import google.generativeai as genai
-from captura_client import tirar_screenshot_com_corte_api
-from overlay import exibir_overlay_discreto
+from captura_client import (
+    tirar_screenshot_com_corte_api,
+    ler_clipboard_api,
+    copiar_clipboard_api,
+)
+from overlay import exibir_overlay_discreto, exibir_caixa_copiar
 
 # Caminho do arquivo de comunicação (Socket UNIX)
 SOCKET_PATH = "/tmp/assistente_ia.sock"
 
-def run_client():
+def run_client(command="CAPTURA"):
     """Função chamada apenas quando o atalho de teclado é acionado pelo sistema."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.connect(SOCKET_PATH)
-            client.sendall(b"CAPTURA")
-        print("Sinal enviado ao servidor com sucesso.")
+            client.sendall(command.encode("utf-8"))
+        print(f"Sinal '{command}' enviado ao servidor com sucesso.")
     except FileNotFoundError:
         print("Erro: O servidor não está rodando. Inicie o script normalmente primeiro.")
     except Exception as e:
@@ -163,6 +167,39 @@ def run_server(provider="openai", kb_path=None, use_vision=False):
 
         except Exception as e:
             print(f"Ocorreu um erro durante a execução: {e}")
+
+    def acao_clipboard():
+        print("\n--- Sinal de clipboard recebido! Processando texto... ---")
+        try:
+            texto_clipboard = ler_clipboard_api()
+            if not texto_clipboard or not texto_clipboard.strip():
+                print("Clipboard vazio.")
+                return
+
+            print(f"Texto do clipboard ({len(texto_clipboard)} chars): {texto_clipboard[:60]}...")
+            print(f"Enviando para a API da {provider.capitalize()}...")
+
+            if provider == "openai":
+                response = client_openai.chat.completions.create(
+                    model="gpt-5.6-luna",
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": texto_clipboard}
+                    ]
+                )
+                resposta_ia = response.choices[0].message.content.strip()
+
+            elif provider == "gemini":
+                response = model_gemini.generate_content(texto_clipboard)
+                resposta_ia = response.text.strip()
+
+            print("Resposta recebida. Exibindo caixa de cópia...")
+            exibir_caixa_copiar(resposta_ia, on_copy=copiar_clipboard_api)
+            print("\nAguardando próximo sinal...")
+
+        except Exception as e:
+            print(f"Ocorreu um erro durante a execução (clipboard): {e}")
+
     # Prepara o Socket para ouvir solicitações
     if os.path.exists(SOCKET_PATH):
         os.remove(SOCKET_PATH)
@@ -181,6 +218,8 @@ def run_server(provider="openai", kb_path=None, use_vision=False):
                     data = conn.recv(1024)
                     if data == b"CAPTURA":
                         acao_capturar()
+                    elif data == b"CLIPBOARD":
+                        acao_clipboard()
         except KeyboardInterrupt:
             print("\nEncerrando servidor...")
         finally:
@@ -190,7 +229,8 @@ def run_server(provider="openai", kb_path=None, use_vision=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Assistente de IA com OCR e Base de Conhecimento.")
     
-    parser.add_argument("--trigger", action="store_true", help="Executa o cliente para enviar o sinal.")
+    parser.add_argument("--trigger", action="store_true", help="Executa o cliente para enviar o sinal de captura.")
+    parser.add_argument("--trigger-clipboard", action="store_true", help="Executa o cliente para enviar o sinal de clipboard.")
     parser.add_argument("--provider", choices=["openai", "gemini"], default="openai", help="Provedor (padrão: openai)")
     parser.add_argument("--vision", action="store_true", help="Usa a API de visão dos LLMs e não usa OCR.")
     parser.add_argument("--kb", type=str, default="knowledge_base.txt", help="Caminho para um arquivo txt base de conhecimento.")
@@ -198,6 +238,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.trigger:
-        run_client()
+        run_client("CAPTURA")
+    elif args.trigger_clipboard:
+        run_client("CLIPBOARD")
     else:
         run_server(provider=args.provider, kb_path=args.kb, use_vision=args.vision)

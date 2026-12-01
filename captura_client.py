@@ -42,6 +42,35 @@ def tirar_screenshot_com_corte_api(region=(320, 320, 2560, 1284), api_url="http:
     except urllib.error.URLError as e:
         raise ConnectionError(f"Failed to connect to the Screenshot API: {e}")
 
+def ler_clipboard_api(api_url="http://localhost:8080/clipboard"):
+    """Fetches the latest clipboard text from the host API."""
+    req = urllib.request.Request(api_url, method='GET')
+    try:
+        with urllib.request.urlopen(req) as response:
+            data = json.loads(response.read())
+            if data.get('status') == 'success':
+                return data.get('text', '')
+            raise RuntimeError(f"API returned an error: {data.get('message')}")
+    except urllib.error.URLError as e:
+        raise ConnectionError(f"Failed to connect to the Clipboard API: {e}")
+
+def copiar_clipboard_api(texto, api_url="http://localhost:8080/clipboard"):
+    """Writes text persistently to the host clipboard via the host API."""
+    payload = json.dumps({'text': texto}).encode('utf-8')
+    req = urllib.request.Request(
+        api_url,
+        data=payload,
+        headers={'Content-Type': 'application/json'},
+        method='POST'
+    )
+    try:
+        with urllib.request.urlopen(req) as response:
+            data = json.loads(response.read())
+            if data.get('status') != 'success':
+                raise RuntimeError(f"API returned an error: {data.get('message')}")
+    except urllib.error.URLError as e:
+        raise ConnectionError(f"Failed to connect to the Clipboard API: {e}")
+
 # Independent Test Block
 if __name__ == "__main__":
     print("Executing remote screenshot test via API...")

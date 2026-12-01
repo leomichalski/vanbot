@@ -1,1 +1,111 @@
-.
+# Base de Conhecimento: Transações e Controle de Concorrência
+
+## 1. O que é uma Transação?
+Uma **transação** é uma unidade de execução de programa que acessa e manipula dados no Banco de Dados (SGBD). Ela consiste em todas as operações executadas a partir do seu começo até o seu fim, formando uma **única unidade lógica de trabalho**.
+
+### 1.1 Propriedades ACID
+Para assegurar a integridade dos dados, o SGBD deve garantir as propriedades **ACID**:
+*   **A - Atomicidade:** "Tudo ou nada". Todas as operações da transação são refletidas corretamente no BD, ou nenhuma será.
+*   **C - Consistência:** A execução isolada de uma transação preserva a consistência do BD (da situação inicial para a final).
+*   **I - Isolamento:** Uma transação não toma conhecimento das outras transações executadas simultaneamente (concorrentes).
+*   **D - Durabilidade:** Após concluída com sucesso (*commit*), as mudanças persistem no BD, mesmo em caso de falha do sistema.
+
+---
+
+## 2. Estados de uma Transação
+Durante seu ciclo de vida, uma transação passa por diferentes estados:
+1.  **Ativa:** Estado inicial, permanece nele enquanto as instruções estão sendo executadas.
+2.  **Efetivação Parcial:** Após a execução da última declaração, mas antes da gravação definitiva.
+3.  **Falha:** Ocorre quando se descobre que a execução não poderá ser efetivada (erro lógico, de hardware, etc.).
+4.  **Abortada (*Rolled Back*):** Transação desfeita, retornando o BD ao estado inicial. Pode ser:
+    *   *Reiniciada:* Criando uma nova transação (em caso de erro de hardware/software).
+    *   *Encerrada:* A aplicação precisa ser corrigida (em caso de erro lógico).
+5.  **Efetivada (*Committed*):** Conclusão com sucesso.
+
+*Nota: Uma transação só é considerada concluída quando atinge os estados de Efetivada ou Abortada.*
+
+---
+
+## 3. Transações Concorrentes
+Executar transações ao mesmo tempo agiliza o sistema (paralelismo entre CPU e I/O, mistura de transações curtas e longas). 
+*   **Vantagens:** Reduz atrasos, diminui tempo de resposta e evita ociosidade do hardware.
+*   **Problema:** Compromete a **Consistência** do SGBD.
+*   **Solução:** Analisar as *escalas de execução (schedules)* para garantir a **serialização** (equivalência a uma execução sequencial).
+
+---
+
+## 4. Técnicas de Controle de Concorrência
+Para garantir a serialização, o SGBD utiliza esquemas de controle:
+
+### 4.1 Protocolos de Bloqueio (Locks)
+Garantem acesso mutuamente exclusivo aos itens de dados.
+*   **Bloqueio Compartilhado (S - *Shared*):** Permite apenas a **leitura** do item.
+*   **Bloqueio Exclusivo (X - *Exclusive*):** Permite **leitura e escrita**.
+
+**Protocolo de Bloqueio em Duas Fases (2PL)**
+Garante a serialização, mas não evita *deadlocks*. Divide-se em:
+1.  **Fase de Expansão:** A transação obtém bloqueios, mas **não** pode liberar nenhum. Pode promover um bloqueio (*upgrade* de S para X).
+2.  **Fase de Encolhimento:** A transação libera bloqueios, mas **não** pode obter novos. Pode rebaixar um bloqueio (*downgrade* de X para S).
+
+*Variações Comerciais do 2PL:*
+*   **Severo:** Bloqueios exclusivos são mantidos até o encerramento da transação.
+*   **Rigoroso:** TODOS os bloqueios (S e X) são mantidos até o encerramento.
+
+### 4.2 Ordenação por *Timestamp* (Marca de Tempo)
+*   Cada transação recebe um *timestamp* único (relógio do sistema ou contador) antes de iniciar.
+*   A ordem de execução (*serialização*) é baseada neste valor.
+*   A transação com o menor *timestamp* executa primeiro.
+*   **Vantagem:** É resistente a *deadlock* (transações nunca esperam).
+*   **Desvantagem:** Se a ordem for violada, a transação sofre reversão (*rollback*) e recebe um novo *timestamp*.
+
+### 4.3 Técnicas de Validação
+Ideal para cenários onde a maioria das transações é apenas de **leitura** (baixa taxa de conflito).
+*   Ocorre em 3 fases: Leitura -> Validação -> Escrita.
+*   A transação nunca atrasa (não há espera).
+*   Se falhar no teste de validação, sofre reversão ao estado inicial.
+
+### 4.4 Controle Multiversão (MVCC)
+*   Cria uma **nova versão** do item de dado a cada escrita.
+*   A leitura apenas seleciona a versão correta (baseada no *timestamp*).
+*   Leituras sempre têm sucesso rápido e não causam *deadlock*.
+*   *Desvantagens:* Leituras podem exigir duplo acesso ao disco, e conflitos geram *rollback* imediato.
+
+### 4.5 Agregação de Itens de Dados (Granularidade Múltipla)
+*   Agrupa dados em formato de **árvore** (BD -> Área -> Arquivo -> Registro).
+*   Os bloqueios são concedidos da **raiz para as folhas**.
+*   A liberação ocorre das **folhas para a raiz**.
+*   Garante serialização, mas pode gerar *deadlocks*.
+
+---
+
+## 5. Anomalias Comuns e Soluções
+
+### 5.1 *Deadlock* (Impasse)
+Ocorre quando duas ou mais transações ficam esperando infinitamente a liberação de recursos umas das outras (ex: T1 espera item de T2, e T2 espera item de T1).
+
+**Prevenção baseada em *Timestamps*:**
+*   **Esperar-Morrer (*Wait-Die*) - Não preempção:** 
+    *   Transação MAIS ANTIGA espera.
+    *   Transação MAIS NOVA é revertida ("morta") se pedir item da mais antiga.
+*   **Ferir-Esperar (*Wound-Wait*) - Preempção:**
+    *   Transação MAIS ANTIGA "fere/reverte" a mais nova para pegar o item.
+    *   Transação MAIS NOVA espera pela mais antiga.
+
+**Detecção e Recuperação:**
+*   Criação de um **gráfico de espera**: se houver um ciclo (losango), há um *deadlock*.
+*   O sistema resolve revertendo (*rollback*) transações para quebrar o ciclo. O alvo é escolhido com base no tempo de uso, dados afetados e custo do *rollback*.
+
+### 5.2 Inanição (*Starvation*)
+Ocorre quando uma transação nunca é processada porque outras estão sempre tomando a sua frente (ex: uma transação esperando bloqueio exclusivo enquanto várias continuam pedindo bloqueios compartilhados).
+*   **Solução:** O SGBD só concede bloqueios se não houver conflitos E se não houver outra transação aguardando há mais tempo na fila. Também deve-se evitar escolher sempre a mesma transação como "vítima" na quebra de *deadlocks*.
+
+### 5.3 O Fenômeno do Fantasma
+*   **Cenário:** Ocorre em operações de **Inserção e Remoção**. Uma inserção entra em conflito com uma consulta, mesmo não acessando uma tupla em comum no momento inicial.
+*   **Solução:** Bloqueio de índice. Utilizam-se estruturas de dados específicas (como **Árvores B+**) que permitem acessos não-seriados e garantem o controle seguro dessas anomalias.
+
+---
+
+## 6. Referências Bibliográficas (Material de Apoio)
+*   ELMASRI, R. e NAVATHE, S. B. *Fundamentals of Database Systems.* (Capítulos 19 e 20).
+*   SILBERSCHATZ, A., KORTH, H. F. *Sistemas de Banco de Dados.* (Capítulos 13 e 14).
+*   DATE, C. J. *Introdução a Sistemas de Banco de Dados.* (Páginas 411 - 436).

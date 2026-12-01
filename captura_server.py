@@ -1,17 +1,60 @@
 import json
 import base64
 import io
+import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import captura  # Your provided module
 
 class ScreenshotAPIHandler(BaseHTTPRequestHandler):
+    def _send_json(self, status_code, payload):
+        self.send_response(status_code)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode('utf-8'))
+
+    def do_GET(self):
+        if self.path == '/clipboard':
+            try:
+                result = subprocess.run(
+                    ['xclip', '-o', '-selection', 'clipboard'],
+                    capture_output=True,
+                    text=True,
+                    check=True
+                )
+                self._send_json(200, {'status': 'success', 'text': result.stdout})
+            except subprocess.CalledProcessError as e:
+                self._send_json(500, {'status': 'error', 'message': e.stderr.strip() or str(e)})
+            except Exception as e:
+                self._send_json(500, {'status': 'error', 'message': str(e)})
+            return
+
+        self._send_json(404, {'status': 'error', 'message': 'Not found'})
+
     def do_POST(self):
         # 1. Read the request body
         content_length = int(self.headers.get('Content-Length', 0))
+        body = self.rfile.read(content_length) if content_length > 0 else b''
+
+        if self.path == '/clipboard':
+            try:
+                data = json.loads(body) if body else {}
+                text = data.get('text', '')
+                proc = subprocess.Popen(
+                    ['xclip', '-selection', 'clipboard'],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL
+                )
+                proc.stdin.write(text.encode('utf-8'))
+                proc.stdin.close()
+                self._send_json(200, {'status': 'success'})
+            except Exception as e:
+                self._send_json(500, {'status': 'error', 'message': str(e)})
+            return
+
         region = (320, 320, 2560, 1284)  # Default region
         
-        if content_length > 0:
-            body = self.rfile.read(content_length)
+        if body:
             data = json.loads(body)
             if 'region' in data:
                 # JSON converts tuples to lists, which is fine for our unpacking
@@ -28,24 +71,17 @@ class ScreenshotAPIHandler(BaseHTTPRequestHandler):
             # img_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
             
             # 4. Prepare the success response
-            response_data = {
+            self._send_json(200, {
                 'status': 'success',
                 'image_base64': img
-            }
-            self.send_response(200)
+            })
             
         except Exception as e:
             # Handle errors (e.g., gnome-screenshot failed)
-            response_data = {
+            self._send_json(500, {
                 'status': 'error',
                 'message': str(e)
-            }
-            self.send_response(500)
-
-        # 5. Send JSON response
-        self.send_header('Content-Type', 'application/json')
-        self.end_headers()
-        self.wfile.write(json.dumps(response_data).encode('utf-8'))
+            })
 
 
 def run_server(port=8080):
